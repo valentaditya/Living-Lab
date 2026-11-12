@@ -72,6 +72,16 @@ const MONTH_HELP = "Ditampilkan sebagai mis. \"Okt 2026\".";
 
 export const STAT_ICONS = ["Folder", "Komunitas", "Sungai", "Data", "Sensor", "Dokumen", "Relawan", "Lokasi"];
 
+/** Kelompok tim penggerak, sesuai urutan filter di halaman Tim Kami. */
+export const TEAM_GROUPS = ["Akademisi", "Pemerintah", "Industri", "Komunitas", "Media", "LSM"];
+
+/** Nama kelompok lama (sebelum 6 kategori di atas) dipetakan ke kelompok baru. */
+const LEGACY_TEAM_GROUPS: Record<string, string> = {
+  "Akademisi UAJY": "Akademisi",
+  "Akar Rumput": "Komunitas",
+};
+export const teamGroup = (value: string) => LEGACY_TEAM_GROUPS[value] ?? value;
+
 export const COLLECTIONS: CollectionDef[] = [
   {
     key: "team",
@@ -84,7 +94,7 @@ export const COLLECTIONS: CollectionDef[] = [
     fields: [
       { key: "name", label: "Nama lengkap", type: "text", required: true, max: 120, wide: true },
       { key: "role", label: "Peran di tim", type: "text", required: true, max: 80, placeholder: "Koordinator Lapangan" },
-      { key: "group", label: "Kelompok", type: "select", required: true, options: ["Akademisi UAJY", "Akar Rumput", "Mitra"], help: "Dipakai untuk filter di halaman Tim." },
+      { key: "group", label: "Kelompok", type: "select", required: true, options: TEAM_GROUPS, help: "Dipakai untuk filter di halaman Tim." },
       { key: "badge", label: "Label foto", type: "text", required: true, max: 40, placeholder: "Lab Code" },
       { key: "icon", label: "Ikon (emoji)", type: "text", max: 4, placeholder: "💧" },
       { key: "title", label: "Jabatan & afiliasi", type: "text", required: true, max: 160, wide: true, placeholder: "Dosen Teknik Lingkungan UAJY • Spesialis Hidrologi" },

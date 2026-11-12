@@ -1,22 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { itemText, type ContentItem } from '@/lib/content-schema';
+import { itemText, TEAM_GROUPS, teamGroup, type ContentItem } from '@/lib/content-schema';
 import { TeamCard } from './TeamCard';
 
 /** Filter kelompok + grid anggota tim (data dari dashboard). */
 export const TeamDirectory = ({ members }: { members: ContentItem[] }) => {
   const [group, setGroup] = useState('Semua');
-  const groups = [...new Set(members.map((member) => itemText(member, 'group')).filter(Boolean))];
+  const groupOf = (member: ContentItem) => teamGroup(itemText(member, 'group'));
   const filters = [
     { label: 'Semua Tokoh', value: 'Semua', count: members.length },
-    ...groups.map((value) => ({
+    ...TEAM_GROUPS.map((value) => ({
       label: value,
       value,
-      count: members.filter((member) => itemText(member, 'group') === value).length,
+      count: members.filter((member) => groupOf(member) === value).length,
     })),
   ];
-  const visible = group === 'Semua' ? members : members.filter((member) => itemText(member, 'group') === group);
+  const visible = group === 'Semua' ? members : members.filter((member) => groupOf(member) === group);
 
   return (
     <>

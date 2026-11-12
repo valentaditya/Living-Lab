@@ -46,3 +46,7 @@ public/videos/river.mp4
 # Local Living Lab CMS content and uploads
 /.livinglab/
 /public/uploads/
+
+# Lokal saja, jangan di-push
+.claude/
+supabase/

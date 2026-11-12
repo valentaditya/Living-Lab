@@ -21,7 +21,14 @@ export const menuData: MenuItem[] = [
       { label: "Visi & Misi", href: "/tentang/visi-misi" }
     ]
   },
-  { label: "Sungai", href: "/sungai", type: "link" },
+  {
+    label: "Sungai",
+    type: "dropdown",
+    subItems: [
+      { label: "Profil Sungai", href: "/sungai" },
+      { label: "Kisah Sungai", href: "/kisah-sungai" }
+    ]
+  },
   {
     label: "Pusat Pengetahuan",
     type: "dropdown",
@@ -32,7 +39,6 @@ export const menuData: MenuItem[] = [
     ]
   },
   { label: "Berita", href: "/berita", type: "link" },
-  { label: "Kisah Sungai", href: "/kisah-sungai", type: "link" },
   { label: "Kolaborasi", href: "/kolaborasi", type: "link" },
 ];
 

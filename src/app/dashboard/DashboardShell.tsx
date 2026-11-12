@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart3,
   BookOpenText,
@@ -35,15 +35,16 @@ import {
   UsersRound,
   Waves,
   X,
+  Search,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AdminAccountSummary } from "@/lib/admin-profile";
 import { AdminAvatar } from "./AdminAvatar";
 import { LogoutButton } from "./LogoutButton";
 import { OfflineBanner } from "./drafts";
 
-type NavLeaf = { label: string; href: string; icon: LucideIcon };
+type NavLeaf = { label: string; href: string; icon: LucideIcon; /** Kata lain untuk pencarian menu. */ keywords?: string };
 type Chapter = {
   label: string;
   icon: LucideIcon;
@@ -59,51 +60,51 @@ const chapters: Chapter[] = [
   {
     label: "Beranda", icon: Home,
     items: [
-      { label: "Konten Pembuka", href: "/dashboard/homepage", icon: PanelTop },
-      { label: "Statistik", href: "/dashboard/content/stats", icon: BarChart3 },
+      { label: "Konten Pembuka", href: "/dashboard/homepage", icon: PanelTop, keywords: "judul hero video pembuka" },
+      { label: "Statistik", href: "/dashboard/content/stats", icon: BarChart3, keywords: "angka capaian" },
     ],
   },
   {
     label: "Tentang Kami", icon: Info,
     items: [
-      { label: "Tim Kami", href: "/dashboard/content/team", icon: UsersRound },
-      { label: "Visi", href: "/dashboard/content/vision", icon: Eye },
-      { label: "Misi", href: "/dashboard/content/missions", icon: ListOrdered },
-      { label: "Target Capaian", href: "/dashboard/content/targets", icon: Target },
-      { label: "Roadmap", href: "/dashboard/content/roadmap", icon: Route },
-      { label: "FAQ", href: "/dashboard/faq", icon: CircleHelp },
+      { label: "Tim Kami", href: "/dashboard/content/team", icon: UsersRound, keywords: "anggota orang foto" },
+      { label: "Visi", href: "/dashboard/content/vision", icon: Eye, keywords: "visi misi" },
+      { label: "Misi", href: "/dashboard/content/missions", icon: ListOrdered, keywords: "visi misi strategi" },
+      { label: "Target Capaian", href: "/dashboard/content/targets", icon: Target, keywords: "capaian angka visi misi" },
+      { label: "Roadmap", href: "/dashboard/content/roadmap", icon: Route, keywords: "timeline fase rencana" },
+      { label: "FAQ", href: "/dashboard/faq", icon: CircleHelp, keywords: "pertanyaan jawaban tanya" },
     ],
   },
   { label: "Sungai", icon: Waves, note: "Halaman Sungai belum bisa diubah dari dashboard." },
   {
     label: "Pusat Pengetahuan", icon: Library,
     items: [
-      { label: "Jurnal & Publikasi", href: "/dashboard/content/publications", icon: FileText },
-      { label: "Data Kualitas Air", href: "/dashboard/content/datasets", icon: Database },
-      { label: "Modul Edukasi", href: "/dashboard/content/modules", icon: GraduationCap },
+      { label: "Jurnal & Publikasi", href: "/dashboard/content/publications", icon: FileText, keywords: "jurnal paper riset policy brief artikel" },
+      { label: "Data Kualitas Air", href: "/dashboard/content/datasets", icon: Database, keywords: "dataset air laboratorium unduhan" },
+      { label: "Modul Edukasi", href: "/dashboard/content/modules", icon: GraduationCap, keywords: "edukasi panduan buku saku infografis" },
     ],
   },
   {
     label: "Berita", icon: Megaphone,
     items: [
-      { label: "Berita", href: "/dashboard/news", icon: Newspaper },
-      { label: "Agenda", href: "/dashboard/news?tab=agenda", icon: CalendarDays },
+      { label: "Berita", href: "/dashboard/news", icon: Newspaper, keywords: "artikel kabar" },
+      { label: "Agenda", href: "/dashboard/news?tab=agenda", icon: CalendarDays, keywords: "acara kegiatan jadwal event" },
     ],
   },
   { label: "Kisah Sungai", icon: BookOpenText, href: "/dashboard/content/stories" },
   {
     label: "Kolaborasi", icon: Network,
     items: [
-      { label: "Mitra & Komunitas", href: "/dashboard/content/partners", icon: Handshake },
-      { label: "Kontak & Sekretariat", href: "/dashboard/content/contact", icon: Phone },
+      { label: "Mitra & Komunitas", href: "/dashboard/content/partners", icon: Handshake, keywords: "partner logo lembaga komunitas" },
+      { label: "Kontak & Sekretariat", href: "/dashboard/content/contact", icon: Phone, keywords: "email telepon alamat footer sekretariat" },
     ],
   },
 ];
 
-const extraLinks = [
-  { label: "Pustaka Media", href: "/dashboard/media", icon: Images },
-  { label: "Log Aktivitas", href: "/dashboard/logs", icon: ListChecks },
-  { label: "Profil Saya", href: "/dashboard/profile", icon: UserRound },
+const extraLinks: NavLeaf[] = [
+  { label: "Pustaka Media", href: "/dashboard/media", icon: Images, keywords: "gambar foto file pdf unggah upload" },
+  { label: "Log Aktivitas", href: "/dashboard/logs", icon: ListChecks, keywords: "riwayat histori catatan" },
+  { label: "Profil Saya", href: "/dashboard/profile", icon: UserRound, keywords: "akun password kata sandi foto nama telepon" },
 ];
 
 /** Cocokkan link (termasuk ?tab=) dengan halaman yang sedang dibuka. */
@@ -116,6 +117,24 @@ function isLeafActive(href: string, pathname: string, tab: string | null) {
 
 const chapterLeaves = (chapter: Chapter): NavLeaf[] =>
   chapter.items ?? (chapter.href ? [{ label: chapter.label, href: chapter.href, icon: chapter.icon }] : []);
+
+const normalize = (text: string) =>
+  text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** Menu yang cocok dengan kata kunci; bab yang namanya cocok menampilkan semua sub babnya. */
+function filterChapters(query: string): Chapter[] {
+  const q = normalize(query);
+  if (!q) return chapters;
+  const hit = (...texts: (string | undefined)[]) => normalize(texts.filter(Boolean).join(" ")).includes(q);
+  return chapters.flatMap((chapter) => {
+    const chapterHit = hit(chapter.label);
+    if (chapter.items) {
+      const items = chapter.items.filter((leaf) => chapterHit || hit(leaf.label, leaf.keywords));
+      return items.length ? [{ ...chapter, items }] : [];
+    }
+    return chapterHit ? [chapter] : [];
+  });
+}
 
 /** Judul halaman untuk breadcrumb, mis. ["Tentang Kami", "Tim Kami"]. */
 function pageTrail(pathname: string, tab: string | null): string[] {
@@ -184,6 +203,41 @@ export function DashboardShell({
     setLastActive(activeChapter);
     if (activeChapter && !openChapters.includes(activeChapter)) setOpenChapters([...openChapters, activeChapter]);
   }
+  const router = useRouter();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [menuQuery, setMenuQuery] = useState("");
+  const searching = normalize(menuQuery) !== "";
+  const visibleChapters = filterChapters(menuQuery);
+  const queryNorm = normalize(menuQuery);
+  const showDashboard = !searching || "dashboard ringkasan beranda admin".includes(queryNorm);
+  const visibleExtras = searching
+    ? extraLinks.filter((item) => normalize(`${item.label} ${item.keywords ?? ""}`).includes(queryNorm))
+    : extraLinks;
+  const results = [
+    ...(showDashboard && searching ? ["/dashboard"] : []),
+    ...visibleChapters.flatMap((chapter) => chapterLeaves(chapter).map((leaf) => leaf.href)),
+    ...visibleExtras.map((item) => item.href),
+  ];
+
+  // Ctrl/⌘ + K: langsung ke kotak pencarian menu.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSidebarCollapsed(false);
+        setSidebarOpen(true);
+        requestAnimationFrame(() => searchRef.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const closeAfterNavigate = () => {
+    setSidebarOpen(false);
+    setMenuQuery("");
+  };
+
   const toggleChapter = (label: string) =>
     setOpenChapters((current) =>
       current.includes(label) ? current.filter((item) => item !== label) : [...current, label],
@@ -250,25 +304,95 @@ export function DashboardShell({
           </button>
         </div>
 
+        <div className={`shrink-0 pt-4 ${sidebarCollapsed ? "px-2" : "px-3"}`}>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              title="Cari menu (Ctrl+K)"
+              aria-label="Cari menu"
+              onClick={() => {
+                setSidebarCollapsed(false);
+                requestAnimationFrame(() => searchRef.current?.focus());
+              }}
+              className="flex w-full justify-center rounded-xl py-3 text-[#68766D] outline-none transition hover:bg-[#F5F8F5] hover:text-[#315C40] focus-visible:ring-4 focus-visible:ring-[#315C40]/15"
+            >
+              <Search size={18} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          ) : (
+            <div className="relative">
+              <Search
+                size={15}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#96A198]"
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                value={menuQuery}
+                onChange={(event) => setMenuQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && results[0]) {
+                    event.preventDefault();
+                    router.push(results[0]);
+                    closeAfterNavigate();
+                  } else if (event.key === "Escape") {
+                    setMenuQuery("");
+                  }
+                }}
+                placeholder="Cari menu..."
+                aria-label="Cari menu dashboard"
+                autoComplete="off"
+                className="w-full rounded-xl border border-[#E3E9E2] bg-[#F7F9F7] py-2 pl-9 pr-12 text-sm text-[#26372D] outline-none transition placeholder:text-[#96A198] focus:border-[#315C40]/40 focus:bg-white focus:ring-4 focus:ring-[#315C40]/10 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {menuQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuQuery("");
+                    searchRef.current?.focus();
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#96A198] hover:bg-[#EEF2EE] hover:text-[#315C40]"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : (
+                <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-[#E3E9E2] bg-white px-1.5 text-[10px] text-[#96A198] lg:block">
+                  Ctrl K
+                </kbd>
+              )}
+            </div>
+          )}
+        </div>
+
         <nav
           aria-label="Navigasi dashboard"
-          className={`flex-1 space-y-6 overflow-y-auto py-6 ${
+          className={`flex-1 space-y-6 overflow-y-auto pb-6 pt-4 ${
             sidebarCollapsed ? "px-2" : "px-3"
           }`}
         >
-          <NavLink
-            href="/dashboard"
-            label="Dashboard"
-            icon={<LayoutDashboard size={18} strokeWidth={1.8} aria-hidden="true" />}
-            active={pathname === "/dashboard"}
-            collapsed={sidebarCollapsed}
-            onNavigate={() => setSidebarOpen(false)}
-          />
+          {showDashboard && (
+            <NavLink
+              href="/dashboard"
+              label="Dashboard"
+              icon={<LayoutDashboard size={18} strokeWidth={1.8} aria-hidden="true" />}
+              active={pathname === "/dashboard"}
+              collapsed={sidebarCollapsed}
+              onNavigate={closeAfterNavigate}
+            />
+          )}
 
+          {searching && results.length === 0 && (
+            <p className="px-3 text-sm text-[#87938A]">
+              Tidak ada menu untuk &ldquo;{menuQuery.trim()}&rdquo;.
+            </p>
+          )}
+
+          {visibleChapters.length > 0 && (
           <div>
             {!sidebarCollapsed && <p className={sectionTitle}>HALAMAN WEBSITE</p>}
             <ul className={`${sidebarCollapsed ? "mt-0" : "mt-2"} space-y-1`}>
-              {chapters.map((chapter) => {
+              {visibleChapters.map((chapter) => {
                 const leaves = chapterLeaves(chapter);
                 const chapterActive = chapter.label === activeChapter;
                 const ChapterIcon = chapter.icon;
@@ -319,13 +443,13 @@ export function DashboardShell({
                         icon={badge}
                         active={chapterActive}
                         collapsed={false}
-                        onNavigate={() => setSidebarOpen(false)}
+                        onNavigate={closeAfterNavigate}
                       />
                     </li>
                   );
                 }
 
-                const open = openChapters.includes(chapter.label);
+                const open = searching || openChapters.includes(chapter.label);
                 const listId = `nav-chapter-${chapter.label.toLowerCase().replace(/[^a-z]+/g, "-")}`;
                 return (
                   <li key={chapter.label}>
@@ -354,7 +478,7 @@ export function DashboardShell({
                             <li key={leaf.href}>
                               <Link
                                 href={leaf.href}
-                                onClick={() => setSidebarOpen(false)}
+                                onClick={closeAfterNavigate}
                                 aria-current={active ? "page" : undefined}
                                 className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none transition focus-visible:ring-4 focus-visible:ring-[#315C40]/15 ${
                                   active
@@ -375,11 +499,13 @@ export function DashboardShell({
               })}
             </ul>
           </div>
+          )}
 
+          {visibleExtras.length > 0 && (
           <div>
             {!sidebarCollapsed && <p className={sectionTitle}>LAINNYA</p>}
             <div className={`${sidebarCollapsed ? "mt-0" : "mt-2"} space-y-1`}>
-              {extraLinks.map(({ label, href, icon: Icon }) => (
+              {visibleExtras.map(({ label, href, icon: Icon }) => (
                 <NavLink
                   key={href}
                   href={href}
@@ -387,11 +513,12 @@ export function DashboardShell({
                   icon={<Icon size={18} strokeWidth={1.8} aria-hidden="true" />}
                   active={isLeafActive(href, pathname, tab)}
                   collapsed={sidebarCollapsed}
-                  onNavigate={() => setSidebarOpen(false)}
+                  onNavigate={closeAfterNavigate}
                 />
               ))}
             </div>
           </div>
+          )}
         </nav>
 
         <div

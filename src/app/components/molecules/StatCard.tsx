@@ -21,7 +21,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   return (
     <div
       title={description}
-      className={`flex flex-col items-center justify-center bg-white px-3 py-6 text-center shadow-[0_12px_32px_rgba(15,23,19,0.12)] sm:px-5 sm:py-8 ${className}`}
+      className={`flex flex-col items-center justify-center rounded-3xl bg-white px-3 py-6 text-center shadow-[0_12px_32px_rgba(15,23,19,0.12)] sm:px-5 sm:py-8 ${className}`}
       {...props}
     >
       {Icon && <Icon className="h-8 w-8 text-[#1b7a43] sm:h-9 sm:w-9" strokeWidth={1.4} aria-hidden="true" />}
