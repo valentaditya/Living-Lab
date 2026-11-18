@@ -28,12 +28,26 @@ async function insertActivityLog(
   detail: string,
   actorEmail?: string | null,
 ) {
-  const { error } = await supabase
-    .from("activity_logs")
-    .insert({ action, detail, actor_email: actorEmail ?? null });
+  try {
+    const { error } = await supabase
+      .from("activity_logs")
+      .insert({
+        action: action.slice(0, 100),
+        detail: detail.slice(0, 1000),
+        actor_email: actorEmail?.slice(0, 254) ?? null,
+      });
 
-  if (error) {
-    console.error("[activity-log] Gagal menulis log:", error.message);
+    if (error) {
+      console.error(
+        "[activity-log] Gagal menulis log:",
+        error.message,
+      );
+    }
+  } catch (error) {
+    console.error(
+      "[activity-log] Unexpected error:",
+      error,
+    );
   }
 }
 
@@ -74,11 +88,14 @@ export async function getActivityLogs(
   limit = maximumLogEntries,
 ): Promise<ActivityLogEntry[]> {
   const client = supabase ?? (await createSupabaseServerClient());
+  const safeLimit = Number.isFinite(limit)
+  ? Math.min(100, Math.max(1, Math.floor(limit)))
+  : maximumLogEntries;
   const { data, error } = await client
     .from("activity_logs")
     .select(logColumns)
     .order("created_at", { ascending: false })
-    .limit(limit)
+    .limit(safeLimit)
     .overrideTypes<ActivityLogRow[], { merge: false }>();
 
   if (error) {
@@ -101,18 +118,38 @@ export interface ActivityLogPage {
  */
 function searchWords(query: string) {
   return query
-    .replace(/[%_*,()"\\:]/g, " ")
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}@+\-\s]/gu, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 6);
 }
 
+function normalizePagination(page: number, pageSize: number) {
+  const safePage = Number.isFinite(page)
+    ? Math.min(1_000_000, Math.max(1, Math.floor(page)))
+    : 1;
+
+  const safePageSize = Number.isFinite(pageSize)
+    ? Math.min(100, Math.max(1, Math.floor(pageSize)))
+    : 20;
+
+  return {
+    page: safePage,
+    pageSize: safePageSize,
+  };
+}
 /** Pencarian + pagination di database. Setiap kata harus cocok di aksi, detail, atau email. */
 export async function searchActivityLogs(
   supabase: SupabaseClient,
   { query, page, pageSize }: { query: string; page: number; pageSize: number },
 ): Promise<ActivityLogPage> {
+  const pagination = normalizePagination(page, pageSize);
+
+  page = pagination.page;
+  pageSize = pagination.pageSize;
+
   const words = searchWords(query.slice(0, 100));
   const withFilters = <T extends { or: (filter: string) => T }>(request: T) =>
     words.reduce(

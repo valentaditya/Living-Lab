@@ -25,7 +25,7 @@ export function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const result: { message?: string; redirectTo?: string } =
+      const result: { message?: string } =
         await response.json();
 
       if (!response.ok) {
@@ -35,7 +35,7 @@ export function LoginForm() {
 
       // replace sudah mengambil halaman dashboard yang baru; refresh tambahan
       // hanya membuat dashboard dirender (dan query Supabase dijalankan) dua kali.
-      router.replace(result.redirectTo ?? "/dashboard");
+      router.replace("/dashboard");
     } catch {
       setError("Tidak dapat terhubung ke server. Silakan coba lagi.");
     } finally {
