@@ -12,7 +12,7 @@ export { menuData } from './navigation-data';
 export type { MenuItem } from './navigation-data';
 
 // Halaman yang memakai navbar gelap solid (halaman lain: transparan di atas hero)
-const darkPages = ['/tentang', '/kolaborasi', '/pengetahuan', '/kisah-sungai'];
+const darkPages = ['/tentang', '/kolaborasi', '/pengetahuan', '/kisah-sungai', '/berita/baca'];
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();

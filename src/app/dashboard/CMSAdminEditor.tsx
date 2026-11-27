@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, Copy, Eye, FileText, Link2, Lock, Pencil } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AgendaItem } from "@/types/agenda";
 import type { Article } from "@/types/article";
@@ -20,6 +20,12 @@ import { EditorSkeleton, LogTableSkeleton, MediaGridSkeleton } from "./Skeletons
 import { StatusBadge } from "../components/atoms/StatusBadge";
 import { AgendaPreview, ArticlePreview, FAQPreview, HeroPreview } from "./preview/CMSPreview";
 import { DraftNotice, DraftStatus, useFormDraft, useOnline } from "./drafts";
+import { MediaViewer } from "./media/MediaViewer";
+import { uploadToMedia } from "./fileInfo";
+import { FileFieldInput } from "./content/ContentEditor";
+import { acceptAttribute, kindsLabel, MAX_UPLOAD_LABEL } from "@/lib/media-types";
+import { articleFieldsFromPost, articleFromPost, PostPicker, useLinkedPost, type LinkedArticleFields } from "./posts/PostPicker";
+import { postIdFromPath } from "@/lib/posts";
 import {
   agendaToDateInput,
   dateInputToAgenda,
@@ -37,7 +43,7 @@ import {
 
 type Section = "homepage" | "news" | "faq" | "media" | "logs";
 type MediaFile = { name: string; url: string; size: number; updatedAt?: string };
-type MediaType = "all" | "image" | "pdf";
+type MediaType = "all" | "image" | "pdf" | "data";
 type PagedResponse<T> = { items: T[]; total: number; page: number; pageSize: number; message?: string };
 
 const NEWS_PAGE_SIZE = 10;
@@ -50,6 +56,7 @@ const mediaTypeFilters: { id: MediaType; label: string }[] = [
   { id: "all", label: "Semua" },
   { id: "image", label: "Gambar" },
   { id: "pdf", label: "PDF" },
+  { id: "data", label: "File data" },
 ];
 
 const tagColorOptions: { value: AgendaItem["tagColor"]; label: string }[] = [
@@ -144,6 +151,16 @@ function PageHeading({ title, description }: { title: string; description: strin
   );
 }
 
+/** Label isian; ikon gembok = terisi otomatis dari Pustaka Jurnal / Berita. */
+function LockLabel({ locked, children }: { locked: boolean; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {children}
+      {locked && <Lock size={11} className="text-[#63816a]" aria-label="otomatis dari pustaka" />}
+    </span>
+  );
+}
+
 function SaveButton({ saving }: { saving: boolean }) {
   const online = useOnline();
   return (
@@ -174,6 +191,10 @@ export function CMSAdminEditor({
   const [loading, setLoading] = useState(true);
   const [articleDraft, setArticleDraft] = useState<Article>(emptyArticle);
   const [agendaDraft, setAgendaDraft] = useState<AgendaItem>(emptyAgenda);
+  // Berita diambil dari Pustaka Jurnal / Berita; tautannya (/berita/baca/<id>) menyimpan id tulisan.
+  const linkedPostId = section === "news" ? postIdFromPath(articleDraft.actionHref) : null;
+  const linkedPost = useLinkedPost(linkedPostId);
+  const [choosingPost, setChoosingPost] = useState(false);
   const [activeContentTab, setActiveContentTab] = useState<"news" | "agenda">(
     initialTab,
   );
@@ -203,6 +224,7 @@ export function CMSAdminEditor({
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaReloadKey, setMediaReloadKey] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState("");
+  const [viewedFile, setViewedFile] = useState<MediaFile | null>(null);
   const [imageOptions, setImageOptions] = useState<MediaFile[]>([]);
   const [logsQuery, setLogsQuery] = useState("");
   const [logsPage, setLogsPage] = useState(1);
@@ -395,14 +417,7 @@ export function CMSAdminEditor({
     setError("");
     setNotice("");
     try {
-      const data = new FormData();
-      data.set("file", file);
-      const response = await fetch("/api/admin/media", {
-        method: "POST",
-        body: data,
-      });
-      const result = (await response.json()) as { message?: string };
-      if (!response.ok) throw new Error(result.message ?? "Upload gagal.");
+      await uploadToMedia(file);
       form.reset();
       setNotice("File berhasil diunggah.");
       setMediaQuery("");
@@ -780,7 +795,7 @@ export function CMSAdminEditor({
       <>
         <PageHeading
           title="Pustaka Media"
-          description="Unggah gambar atau PDF untuk digunakan pada konten situs. Maksimal ukuran file 10 MB."
+          description={`Unggah gambar, PDF, atau file data (${kindsLabel(["data"])}) untuk konten situs. Maksimal ${MAX_UPLOAD_LABEL} per file.`}
         />
         {alerts}
         <form
@@ -788,12 +803,12 @@ export function CMSAdminEditor({
           className="mb-7 flex flex-col gap-4 rounded-2xl border border-dashed border-[#b8c9b8] bg-white p-5 sm:flex-row sm:items-end sm:p-7"
         >
           <label className={`${labelClass} flex-1`}>
-            Pilih gambar atau PDF
+            Pilih file
             <input
               required
               name="file"
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+              accept={acceptAttribute(["image", "pdf", "data"])}
               className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-[#edf3ec] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#385944]`}
             />
           </label>
@@ -867,21 +882,32 @@ export function CMSAdminEditor({
                 key={file.name}
                 className="overflow-hidden rounded-xl border border-[#e5ebe4] bg-white"
               >
-                {imageFilePattern.test(file.name) ? (
-                  <div className="relative h-40 bg-[#f3f5f2]">
-                    <Image
-                      src={file.url}
-                      alt={file.name}
-                      fill
-                      unoptimized
-                      className="object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="flex h-40 items-center justify-center bg-[#f3f5f2] text-sm font-medium text-[#63816a]">
-                    Dokumen PDF
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setViewedFile(file)}
+                  aria-label={`Lihat ${file.name}`}
+                  className="group relative block h-40 w-full bg-[#f3f5f2] outline-none focus-visible:ring-4 focus-visible:ring-[#63816a]/20"
+                >
+                  {imageFilePattern.test(file.name) ? (
+                    <Image src={file.url} alt={file.name} fill unoptimized className="object-contain" />
+                  ) : (
+                    <span className="flex h-full flex-col items-center justify-center gap-2 text-[#63816a]">
+                      <FileText size={34} strokeWidth={1.5} aria-hidden="true" />
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${
+                          /\.pdf$/i.test(file.name) ? "bg-red-600" : "bg-[#1b7a43]"
+                        }`}
+                      >
+                        {file.name.split(".").pop()}
+                      </span>
+                    </span>
+                  )}
+                  <span className="absolute inset-0 flex items-center justify-center bg-[#1E3528]/0 text-xs font-semibold text-white opacity-0 transition group-hover:bg-[#1E3528]/35 group-hover:opacity-100">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3528]/70 px-3 py-1.5">
+                      <Eye size={14} aria-hidden="true" /> Lihat
+                    </span>
+                  </span>
+                </button>
                 <div className="p-3">
                   <p className="truncate text-xs font-medium text-[#526157]" title={file.name}>
                     {file.name}
@@ -906,14 +932,13 @@ export function CMSAdminEditor({
                         </>
                       )}
                     </button>
-                    <a
-                      href={file.url}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => setViewedFile(file)}
                       className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#dce4dc] px-2.5 py-1.5 text-xs font-medium text-[#385944] transition hover:bg-[#f5f8f5]"
                     >
-                      <ExternalLink size={13} aria-hidden="true" /> Buka
-                    </a>
+                      <Pencil size={13} aria-hidden="true" /> Ganti nama
+                    </button>
                   </div>
                 </div>
               </article>
@@ -928,13 +953,41 @@ export function CMSAdminEditor({
           itemLabel="file"
           onPageChange={setMediaPage}
         />
+        {viewedFile && (
+          <MediaViewer
+            key={viewedFile.name}
+            file={viewedFile}
+            onClose={() => setViewedFile(null)}
+            onRenamed={(file, updated) => {
+              setViewedFile(file);
+              setNotice(
+                `Nama file diganti menjadi ${file.name}.${updated ? ` ${updated} konten yang memakainya ikut diperbarui.` : ""}`,
+              );
+              setMediaReloadKey((key) => key + 1);
+            }}
+            onDeleted={(name) => {
+              setViewedFile(null);
+              setNotice(`File ${name} dihapus.`);
+              setMediaReloadKey((key) => key + 1);
+            }}
+          />
+        )}
       </>
     );
   }
 
   const editingArticle = articleDraft.id !== "";
+  const autoFields = linkedPost.post ? articleFieldsFromPost(linkedPost.post) : null;
+  /** Isian yang terisi dari tulisan pustaka (kosong di tulisan = tetap bisa diketik di sini). */
+  const lockedArticleFields: Partial<LinkedArticleFields> = autoFields
+    ? Object.fromEntries(Object.entries(autoFields).filter(([, value]) => value))
+    : {};
+  const isLocked = (key: keyof LinkedArticleFields) => key in lockedArticleFields;
+  const shownArticle: Article = { ...articleDraft, ...lockedArticleFields };
+  const needsPost = choosingPost || (!linkedPostId && !editingArticle);
+  const lockedInput = "read-only:cursor-default read-only:border-dashed read-only:bg-[#F5F8F5] read-only:text-[#43564a] disabled:cursor-default disabled:border-dashed disabled:bg-[#F5F8F5] disabled:text-[#43564a] disabled:opacity-100";
   const editingAgenda = agendaDraft.id !== "";
-  const articleMonth = splitMonthLabel(articleDraft.date);
+  const articleMonth = splitMonthLabel(shownArticle.date);
   const agendaTime = parseTimeRange(agendaDraft.time);
   const newsList = paginate(
     content.articles.filter((article) =>
@@ -1018,7 +1071,7 @@ export function CMSAdminEditor({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          const { actionHref, ...article } = articleDraft;
+          const { actionHref, ...article } = { ...articleDraft, ...lockedArticleFields };
           const nextArticle: Article = {
             ...article,
             ...(actionHref?.trim() ? { actionHref: actionHref.trim() } : {}),
@@ -1041,53 +1094,137 @@ export function CMSAdminEditor({
           {editingArticle ? "Ubah berita" : "Tambah berita"}
         </h2>
         <DraftNotice draft={articleFormDraft} />
+        {needsPost ? (
+          <>
+            <PostPicker
+              usedPostIds={content.articles.flatMap((item) => postIdFromPath(item.actionHref) ?? [])}
+              onPick={(post) => {
+                setArticleDraft({ ...emptyArticle, ...articleFromPost(post), id: articleDraft.id, actionText: articleDraft.actionText });
+                setChoosingPost(false);
+              }}
+            />
+            {choosingPost && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChoosingPost(false);
+                  }}
+                  className="rounded-xl border border-[#dce4dc] px-4 py-2.5 text-sm text-[#526157]"
+                >
+                  Batal
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+        <>
+        {linkedPostId ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-[#dbe7db] bg-[#F3F7F3] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="flex min-w-0 items-start gap-2 text-sm text-[#43564a]">
+              <Link2 size={16} className="mt-0.5 shrink-0 text-[#1b7a43]" aria-hidden="true" />
+              <span className="min-w-0">
+                {linkedPost.loading ? (
+                  "Memuat tulisan dari pustaka..."
+                ) : linkedPost.post ? (
+                  <>
+                    Diambil dari pustaka: <strong className="font-semibold">{linkedPost.post.title}</strong>
+                    <span className="mt-0.5 block text-xs text-[#68766D]">
+                      Isian bergembok mengikuti tulisan. Ubah di Pustaka Jurnal / Berita bila perlu.
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-amber-800">
+                    Tulisan pustaka tidak ditemukan (mungkin dihapus atau belum terbit). Isian bisa diubah manual.
+                  </span>
+                )}
+              </span>
+            </span>
+            <span className="flex shrink-0 gap-2">
+              {linkedPost.post && (
+                <a
+                  href={`/dashboard/posts/${linkedPost.post.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-lg border border-[#dce4dc] bg-white px-3 py-1.5 text-xs font-medium text-[#385944] hover:bg-[#f5f8f5]"
+                >
+                  Buka tulisan
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setChoosingPost(true)}
+                className="rounded-lg border border-[#dce4dc] bg-white px-3 py-1.5 text-xs font-medium text-[#385944] hover:bg-[#f5f8f5]"
+              >
+                Ganti tulisan
+              </button>
+            </span>
+          </div>
+        ) : (
+          editingArticle && (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+              <span>Berita lama ini belum terhubung ke Pustaka Jurnal / Berita.</span>
+              <button
+                type="button"
+                onClick={() => setChoosingPost(true)}
+                className="shrink-0 rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-medium hover:bg-amber-100"
+              >
+                Hubungkan ke tulisan
+              </button>
+            </div>
+          )
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={`${labelClass} sm:col-span-2`}>
-            Judul
+            <LockLabel locked={isLocked("title")}>Judul</LockLabel>
             <input
               required
               maxLength={200}
-              value={articleDraft.title}
+              readOnly={isLocked("title")}
+              value={shownArticle.title}
               onChange={(event) =>
                 setArticleDraft({ ...articleDraft, title: event.target.value })
               }
-              className={inputClass}
+              className={`${inputClass} ${lockedInput}`}
             />
           </label>
           <label className={labelClass}>
-            Kategori
+            <LockLabel locked={isLocked("category")}>Kategori</LockLabel>
             <input
               required
               list="article-categories"
               autoComplete="off"
-              value={articleDraft.category}
+              readOnly={isLocked("category")}
+              value={shownArticle.category}
               onChange={(event) =>
                 setArticleDraft({ ...articleDraft, category: event.target.value })
               }
               placeholder="Pilih atau ketik, mis. Riset Lapangan"
-              className={inputClass}
+              className={`${inputClass} ${lockedInput}`}
             />
           </label>
           <label className={labelClass}>
-            Tag / wilayah
+            <LockLabel locked={isLocked("tag")}>Tag / wilayah</LockLabel>
             <input
               required
               list="article-tags"
               autoComplete="off"
-              value={articleDraft.tag}
+              readOnly={isLocked("tag")}
+              value={shownArticle.tag}
               onChange={(event) =>
                 setArticleDraft({ ...articleDraft, tag: event.target.value })
               }
               placeholder="mis. DAS Winongo"
-              className={inputClass}
+              className={`${inputClass} ${lockedInput}`}
             />
           </label>
           <div className={labelClass}>
-            Bulan terbit
+            <LockLabel locked={isLocked("date")}>Bulan terbit</LockLabel>
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <select
                 required
                 aria-label="Bulan terbit"
+                disabled={isLocked("date")}
                 value={articleMonth.month}
                 onChange={(event) =>
                   setArticleDraft({
@@ -1095,7 +1232,7 @@ export function CMSAdminEditor({
                     date: joinMonthLabel(event.target.value, articleMonth.year || String(currentYear)),
                   })
                 }
-                className={inputClass}
+                className={`${inputClass} ${lockedInput}`}
               >
                 <option value="">Pilih bulan</option>
                 {MONTHS.map((month) => (
@@ -1107,6 +1244,7 @@ export function CMSAdminEditor({
               <select
                 required
                 aria-label="Tahun terbit"
+                disabled={isLocked("date")}
                 value={articleMonth.year}
                 onChange={(event) =>
                   setArticleDraft({
@@ -1114,7 +1252,7 @@ export function CMSAdminEditor({
                     date: joinMonthLabel(articleMonth.month || MONTHS[new Date().getMonth()], event.target.value),
                   })
                 }
-                className={inputClass}
+                className={`${inputClass} ${lockedInput}`}
               >
                 <option value="">Tahun</option>
                 {yearOptions.map((year) => (
@@ -1142,37 +1280,40 @@ export function CMSAdminEditor({
             />
           </label>
           <label className={`${labelClass} sm:col-span-2`}>
-            Penulis
+            <LockLabel locked={isLocked("author")}>Penulis</LockLabel>
             <input
               required
               list="article-authors"
               autoComplete="off"
-              value={articleDraft.author}
+              readOnly={isLocked("author")}
+              value={shownArticle.author}
               onChange={(event) =>
                 setArticleDraft({ ...articleDraft, author: event.target.value })
               }
               placeholder="Nama penulis atau tim"
-              className={inputClass}
+              className={`${inputClass} ${lockedInput}`}
             />
           </label>
         </div>
+        {isLocked("image") ? (
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
           <div className="space-y-4">
             <label className={labelClass}>
-              Gambar (URL)
+              <LockLabel locked={isLocked("image")}>{isLocked("image") ? "Gambar (gambar pertama tulisan)" : "Gambar (URL)"}</LockLabel>
               <input
                 required
-                value={articleDraft.image}
+                readOnly={isLocked("image")}
+                value={shownArticle.image}
                 onChange={(event) =>
                   setArticleDraft({ ...articleDraft, image: event.target.value })
                 }
                 pattern={LINK_PATTERN}
                 title="Awali dengan / untuk file di situs, atau https:// untuk gambar dari luar"
                 placeholder="https://… atau /pictures/nama-file.jpg"
-                className={inputClass}
+                className={`${inputClass} ${lockedInput}`}
               />
             </label>
-            {imageOptions.length > 0 && (
+            {imageOptions.length > 0 && !isLocked("image") && (
               <label className={labelClass}>
                 Atau pilih dari pustaka media
                 <select
@@ -1197,8 +1338,8 @@ export function CMSAdminEditor({
           <div className={labelClass}>
             Pratinjau
             <div className="relative mt-1.5 h-28 overflow-hidden rounded-xl border border-[#dce4dc] bg-[#f3f5f2]">
-              {/^(\/(?!\/)|https?:\/\/.+)/.test(articleDraft.image) ? (
-                <img src={articleDraft.image} alt="" className="h-full w-full object-cover" />
+              {/^(\/(?!\/)|https?:\/\/.+)/.test(shownArticle.image) ? (
+                <img src={shownArticle.image} alt="" className="h-full w-full object-cover" />
               ) : (
                 <span className="flex h-full items-center justify-center text-[11px] text-[#9aa49c]">
                   Belum ada gambar
@@ -1207,6 +1348,15 @@ export function CMSAdminEditor({
             </div>
           </div>
         </div>
+        ) : (
+          <FileFieldInput
+            field={{ key: "image", label: "Gambar", type: "image", required: true }}
+            value={articleDraft.image}
+            onChange={(value) => setArticleDraft({ ...articleDraft, image: typeof value === "string" ? value : "" })}
+            media={imageOptions}
+            help={null}
+          />
+        )}
         <label className={labelClass}>
           Ringkasan
           <textarea
@@ -1237,16 +1387,17 @@ export function CMSAdminEditor({
             />
           </label>
           <label className={labelClass}>
-            Tautan artikel (opsional)
+            <LockLabel locked={isLocked("actionHref")}>Tautan artikel{isLocked("actionHref") ? "" : " (opsional)"}</LockLabel>
             <input
-              value={articleDraft.actionHref ?? ""}
+              readOnly={isLocked("actionHref")}
+              value={shownArticle.actionHref ?? ""}
               onChange={(event) =>
                 setArticleDraft({ ...articleDraft, actionHref: event.target.value })
               }
               pattern={LINK_PATTERN}
               title="Awali dengan / untuk halaman di situs, atau https:// untuk tautan luar"
               placeholder="/berita/judul-artikel"
-              className={inputClass}
+              className={`${inputClass} ${lockedInput}`}
             />
           </label>
         </div>
@@ -1262,7 +1413,10 @@ export function CMSAdminEditor({
           {editingArticle && (
             <button
               type="button"
-              onClick={() => setArticleDraft(emptyArticle)}
+              onClick={() => {
+                setArticleDraft(emptyArticle);
+                setChoosingPost(false);
+              }}
               className="rounded-xl border border-[#dce4dc] px-4 py-2.5 text-sm text-[#526157]"
             >
               Batal
@@ -1270,8 +1424,10 @@ export function CMSAdminEditor({
           )}
           <SaveButton saving={saving} />
         </div>
+        </>
+        )}
       </form>
-      <ArticlePreview article={articleDraft} />
+      <ArticlePreview article={shownArticle} />
       </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-base font-semibold text-[#24392a]">Daftar berita</h2>
@@ -1316,6 +1472,7 @@ export function CMSAdminEditor({
                 type="button"
                 onClick={() => {
                   setArticleDraft(article);
+                  setChoosingPost(false);
                   scrollToForm(articleFormRef.current);
                 }}
                 className="rounded-lg border border-[#dce4dc] px-3 py-1.5 text-xs font-medium text-[#385944]"

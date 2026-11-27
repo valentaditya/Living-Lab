@@ -3,6 +3,11 @@ const supabaseHostname = process.env.NEXT_PUBLIC_SUPABASE_URL
   : undefined;
 
 const nextConfig = {
+  experimental: {
+    // Unggahan Pustaka Media maksimal 10 MB + data form. Bawaan proxy (10 MB) akan
+    // memotong body yang sedikit lebih besar, sehingga file mendekati 10 MB gagal.
+    proxyClientMaxBodySize: '11mb',
+  },
   images: {
     remotePatterns: [
       {

@@ -16,6 +16,7 @@ import {
   Handshake,
   Home,
   Images,
+  Inbox,
   Info,
   LayoutDashboard,
   Library,
@@ -25,6 +26,7 @@ import {
   Menu,
   Network,
   Newspaper,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelTop,
@@ -102,7 +104,9 @@ const chapters: Chapter[] = [
 ];
 
 const extraLinks: NavLeaf[] = [
+  { label: "Kotak Masuk", href: "/dashboard/inbox", icon: Inbox, keywords: "pesan kontak email kolaborasi form" },
   { label: "Pustaka Media", href: "/dashboard/media", icon: Images, keywords: "gambar foto file pdf unggah upload" },
+  { label: "Pustaka Jurnal / Berita", href: "/dashboard/posts", icon: NotebookPen, keywords: "tulis artikel jurnal berita draf tulisan" },
   { label: "Log Aktivitas", href: "/dashboard/logs", icon: ListChecks, keywords: "riwayat histori catatan" },
   { label: "Profil Saya", href: "/dashboard/profile", icon: UserRound, keywords: "akun password kata sandi foto nama telepon" },
 ];
@@ -147,6 +151,26 @@ function pageTrail(pathname: string, tab: string | null): string[] {
   return [extra?.label ?? "Dashboard"];
 }
 
+/** Jumlah pesan baru di Kotak Masuk; diperbarui saat pindah halaman atau setelah pesan dibaca. */
+function useUnreadMessages(pathname: string) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      fetch("/api/admin/messages?count=new")
+        .then((response) => (response.ok ? response.json() : { count: 0 }))
+        .then((result: { count?: number }) => active && setCount(result.count ?? 0))
+        .catch(() => undefined);
+    void load();
+    window.addEventListener("inbox:changed", load);
+    return () => {
+      active = false;
+      window.removeEventListener("inbox:changed", load);
+    };
+  }, [pathname]);
+  return count;
+}
+
 const sectionTitle = "px-3 text-[10px] font-semibold tracking-[0.15em] text-[#96A198]";
 
 function NavLink({
@@ -156,9 +180,11 @@ function NavLink({
   active,
   collapsed,
   onNavigate,
+  badge = 0,
 }: {
   href: string;
   label: string;
+  badge?: number;
   icon: React.ReactNode;
   active: boolean;
   collapsed: boolean;
@@ -174,8 +200,16 @@ function NavLink({
         collapsed ? "justify-center px-0 py-3" : "gap-3 px-3 py-2.5"
       } ${active ? "bg-[#EAF1EA] text-[#315C40]" : "text-[#68766D] hover:bg-[#F5F8F5] hover:text-[#315C40]"}`}
     >
-      {icon}
-      {!collapsed && label}
+      <span className="relative flex">
+        {icon}
+        {collapsed && badge > 0 && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[#1b7a43]" aria-hidden="true" />}
+      </span>
+      {!collapsed && <span className="flex-1">{label}</span>}
+      {!collapsed && badge > 0 && (
+        <span className="rounded-full bg-[#1b7a43] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white" aria-label={`${badge} pesan baru`}>
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
     </Link>
   );
 }
@@ -204,6 +238,7 @@ export function DashboardShell({
     if (activeChapter && !openChapters.includes(activeChapter)) setOpenChapters([...openChapters, activeChapter]);
   }
   const router = useRouter();
+  const unread = useUnreadMessages(pathname);
   const searchRef = useRef<HTMLInputElement>(null);
   const [menuQuery, setMenuQuery] = useState("");
   const searching = normalize(menuQuery) !== "";
@@ -510,6 +545,7 @@ export function DashboardShell({
                   key={href}
                   href={href}
                   label={label}
+                  badge={href === "/dashboard/inbox" ? unread : 0}
                   icon={<Icon size={18} strokeWidth={1.8} aria-hidden="true" />}
                   active={isLeafActive(href, pathname, tab)}
                   collapsed={sidebarCollapsed}

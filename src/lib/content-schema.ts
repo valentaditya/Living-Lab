@@ -37,6 +37,12 @@ export interface FieldDef {
   wide?: boolean;
   /** Untuk slug: field sumber yang diubah menjadi slug otomatis. */
   from?: string;
+  /** Peringatan (bukan error) bila dikosongkan, mis. tombol unduh di website jadi tidak berfungsi. */
+  warnIfEmpty?: string;
+  /** Untuk file: isian lain yang diisi otomatis dari file yang dipilih. */
+  autoFill?: { size?: string; pages?: string; format?: string };
+  /** Untuk file: jenis file yang boleh diunggah (lihat FILE_KINDS di media-types). Default: pdf. */
+  accept?: ("pdf" | "image" | "data")[];
 }
 
 export interface CollectionDef {
@@ -54,6 +60,8 @@ export interface CollectionDef {
   publicPath: string;
   /** Catatan tambahan di atas daftar, mis. "Item pertama tampil sebagai sorotan". */
   note?: string;
+  /** Item pertama tampil sebagai sorotan di website (daftar punya tombol "Jadikan sorotan"). */
+  featureFirst?: boolean;
   maxItems?: number;
 }
 
@@ -132,17 +140,18 @@ export const COLLECTIONS: CollectionDef[] = [
     titleField: "title",
     subtitleFields: ["type", "date"],
     publicPath: "/pengetahuan/jurnal",
-    note: "Publikasi paling atas tampil sebagai sorotan.",
+    note: "Publikasi bertanda Sorotan tampil besar di bagian atas halaman Jurnal & Publikasi.",
+    featureFirst: true,
     fields: [
-      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true },
-      { key: "type", label: "Jenis", type: "select", required: true, options: ["Jurnal Riset", "Policy Brief", "Artikel Ilmiah"] },
+      { key: "downloadUrl", label: "File PDF / tautan unduhan", type: "file", wide: true, autoFill: { size: "fileSize" }, help: "Mulai dari sini: unggah PDF, pilih dari Pustaka Media, atau tempel tautan ke halaman jurnal. Dipakai tombol \"Akses Full Paper\".", warnIfEmpty: "Belum ada file: tombol unduh di website tidak akan berfungsi." },
+      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true, placeholder: "Judul lengkap sesuai naskah", help: "Tulis persis seperti di naskah/jurnal." },
+      { key: "type", label: "Jenis", type: "select", required: true, options: ["Jurnal Riset", "Policy Brief", "Artikel Ilmiah"], help: "Jurnal Riset = terbit di jurnal ilmiah; Policy Brief = ringkasan rekomendasi kebijakan; Artikel Ilmiah = tulisan populer/prosiding." },
       { key: "date", label: "Bulan terbit", type: "monthYear", required: true, help: MONTH_HELP },
-      { key: "authors", label: "Penulis", type: "list", required: true, help: "Satu nama per baris.", wide: true },
-      { key: "institution", label: "Institusi", type: "text", required: true, max: 160, wide: true },
-      { key: "abstract", label: "Abstrak", type: "textarea", required: true, max: 1500, wide: true },
-      { key: "doi", label: "DOI", type: "text", max: 120, placeholder: "10.1234/abcd.2026" },
-      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "2.4 MB" },
-      { key: "downloadUrl", label: "File / tautan unduhan", type: "file", wide: true },
+      { key: "authors", label: "Penulis", type: "list", required: true, help: "Satu nama per baris, urut sesuai naskah.", placeholder: "Dr. Andi Prasetyo\nSiti Rahma, M.Sc.", wide: true },
+      { key: "institution", label: "Institusi", type: "text", required: true, max: 160, wide: true, placeholder: "Universitas Atma Jaya Yogyakarta", help: "Lembaga asal penulis utama atau penerbit." },
+      { key: "abstract", label: "Abstrak", type: "textarea", required: true, max: 1500, wide: true, help: "Salin abstrak dari naskah (2–5 kalimat). Tampil di daftar dan bisa dicari pengunjung." },
+      { key: "doi", label: "DOI (opsional)", type: "text", max: 120, placeholder: "10.1234/abcd.2026", help: "Kode unik artikel dari penerbit jurnal. Kosongkan bila tidak ada." },
+      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "2.4 MB", help: "Terisi otomatis dari file yang dipilih." },
     ],
   },
   {
@@ -153,17 +162,18 @@ export const COLLECTIONS: CollectionDef[] = [
     titleField: "title",
     subtitleFields: ["category", "date"],
     publicPath: "/pengetahuan/data",
-    note: "Dataset paling atas tampil sebagai sorotan.",
+    note: "Dataset bertanda Sorotan tampil besar di bagian atas halaman Data Kualitas Air.",
+    featureFirst: true,
     fields: [
-      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true },
-      { key: "category", label: "Kategori", type: "select", required: true, options: ["Uji Laboratorium", "Pemantauan Lapangan", "Peta & Spasial"] },
-      { key: "date", label: "Periode / bulan", type: "monthYear", required: true, help: MONTH_HELP },
-      { key: "location", label: "Lokasi", type: "text", required: true, max: 160 },
-      { key: "institution", label: "Institusi", type: "text", required: true, max: 160 },
-      { key: "description", label: "Deskripsi", type: "textarea", required: true, max: 1000, wide: true },
+      { key: "downloadUrl", label: "File data / tautan unduhan", type: "file", wide: true, accept: ["data", "pdf"], autoFill: { size: "fileSize", format: "format" }, help: "Mulai dari sini: unggah Excel (XLSX), CSV, GeoJSON, ZIP, atau PDF — atau tempel tautan Google Drive. Ukuran & format terisi otomatis.", warnIfEmpty: "Belum ada file: tombol unduh di website tidak akan berfungsi." },
+      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true, placeholder: "Kualitas Air Kali Code: Uji Laboratorium Musim Kemarau 2026" },
+      { key: "category", label: "Kategori", type: "select", required: true, options: ["Uji Laboratorium", "Pemantauan Lapangan", "Peta & Spasial"], help: "Dipakai untuk filter di halaman Data." },
+      { key: "date", label: "Periode / bulan", type: "monthYear", required: true, help: "Bulan pengambilan data. " + MONTH_HELP },
+      { key: "location", label: "Lokasi", type: "text", required: true, max: 160, placeholder: "Kali Code, titik Jembatan Gondolayu" },
+      { key: "institution", label: "Institusi", type: "text", required: true, max: 160, placeholder: "Laboratorium Lingkungan UAJY" },
+      { key: "description", label: "Deskripsi", type: "textarea", required: true, max: 1000, wide: true, help: "Apa yang diukur (mis. pH, DO, BOD, E. coli), jumlah titik, dan metode singkat." },
       { key: "format", label: "Format", type: "select", required: true, options: ["Excel (XLSX)", "CSV / Excel", "GeoJSON / Peta"] },
-      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "2.4 MB" },
-      { key: "downloadUrl", label: "File / tautan unduhan", type: "file", wide: true },
+      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "2.4 MB", help: "Terisi otomatis dari file yang dipilih." },
     ],
   },
   {
@@ -174,18 +184,19 @@ export const COLLECTIONS: CollectionDef[] = [
     titleField: "title",
     subtitleFields: ["category", "date"],
     publicPath: "/pengetahuan/modul",
-    note: "Modul paling atas tampil sebagai sorotan.",
+    note: "Modul bertanda Sorotan tampil besar di bagian atas halaman Modul Edukasi.",
+    featureFirst: true,
     fields: [
-      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true },
-      { key: "category", label: "Kategori", type: "select", required: true, options: ["Panduan Praktik", "Buku Saku", "Infografis"] },
+      { key: "downloadUrl", label: "File PDF / tautan unduhan", type: "file", wide: true, autoFill: { size: "fileSize", pages: "pages" }, help: "Mulai dari sini: unggah PDF modul atau pilih dari Pustaka Media. Ukuran & jumlah halaman terisi otomatis.", warnIfEmpty: "Belum ada file: tombol unduh di website tidak akan berfungsi." },
+      { key: "title", label: "Judul", type: "text", required: true, max: 250, wide: true, placeholder: "Panduan Uji Kualitas Air Sederhana untuk Warga" },
+      { key: "category", label: "Kategori", type: "select", required: true, options: ["Panduan Praktik", "Buku Saku", "Infografis"], help: "Dipakai untuk filter di halaman Modul." },
       { key: "date", label: "Bulan terbit", type: "monthYear", required: true, help: MONTH_HELP },
-      { key: "authors", label: "Penyusun", type: "list", required: true, help: "Satu nama per baris.", wide: true },
-      { key: "audience", label: "Sasaran pembaca", type: "text", required: true, max: 160, wide: true },
-      { key: "description", label: "Deskripsi", type: "textarea", required: true, max: 1000, wide: true },
-      { key: "highlights", label: "Poin cakupan", type: "list", help: "Satu poin per baris.", wide: true },
-      { key: "pages", label: "Jumlah halaman", type: "text", max: 30, placeholder: "36 Halaman" },
-      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "4.1 MB" },
-      { key: "downloadUrl", label: "File / tautan unduhan", type: "file", wide: true },
+      { key: "authors", label: "Penyusun", type: "list", required: true, help: "Satu nama per baris.", placeholder: "Tim Living Lab Sungai", wide: true },
+      { key: "audience", label: "Sasaran pembaca", type: "text", required: true, max: 160, wide: true, placeholder: "Relawan sains warga, guru SMP/SMA, kelompok sadar sungai" },
+      { key: "description", label: "Deskripsi", type: "textarea", required: true, max: 1000, wide: true, help: "Isi modul dalam 2–4 kalimat: untuk apa dan apa yang dipelajari." },
+      { key: "highlights", label: "Poin cakupan", type: "list", help: "Satu poin per baris, mis. bab atau keterampilan yang diajarkan.", placeholder: "Cara mengambil sampel air\nMembaca hasil uji pH", wide: true },
+      { key: "pages", label: "Jumlah halaman", type: "text", max: 30, placeholder: "36 Halaman", help: "Terisi otomatis untuk PDF." },
+      { key: "fileSize", label: "Ukuran file", type: "text", max: 20, placeholder: "4.1 MB", help: "Terisi otomatis dari file yang dipilih." },
     ],
   },
   {

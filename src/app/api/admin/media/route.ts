@@ -2,22 +2,17 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { writeActivityLog } from "@/lib/activity-log";
+import { updateMediaReferences } from "@/lib/media-references";
+import { checkUpload, matchFileType } from "@/lib/media-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Bucket Supabase Storage (publik untuk dibaca, upload khusus admin). */
 const mediaBucket = "media";
-const allowedTypes = new Map([
-  ["image/jpeg", ".jpg"],
-  ["image/png", ".png"],
-  ["image/webp", ".webp"],
-  ["image/gif", ".gif"],
-  ["application/pdf", ".pdf"],
-]);
-const maximumUploadBytes = 10 * 1024 * 1024;
 const listBatchSize = 1000;
 const imagePattern = /\.(jpe?g|png|webp|gif)$/i;
+const dataPattern = /\.(xlsx|csv|geojson|zip)$/i;
 
 function integerParam(value: string | null, fallback: number, min: number, max: number) {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -39,7 +34,7 @@ function storageFileName(originalName: string, extension: string) {
 }
 
 /**
- * GET /api/admin/media?q=kata&type=all|image|pdf&page=1&pageSize=12
+ * GET /api/admin/media?q=kata&type=all|image|pdf|data&page=1&pageSize=12
  * Storage hanya bisa mencari awalan nama, jadi daftar diambil utuh lalu
  * dicari dan dipotong per halaman di server.
  */
@@ -77,7 +72,13 @@ export async function GET(request: Request) {
     // Entri tanpa id adalah folder; .emptyFolderPlaceholder dibuat otomatis oleh Supabase.
     .filter((item) => item.id && !item.name.startsWith("."))
     .filter((item) =>
-      type === "image" ? imagePattern.test(item.name) : type === "pdf" ? /\.pdf$/i.test(item.name) : true,
+      type === "image"
+        ? imagePattern.test(item.name)
+        : type === "pdf"
+          ? /\.pdf$/i.test(item.name)
+          : type === "data"
+            ? dataPattern.test(item.name)
+            : true,
     )
     .filter((item) => {
       const name = normalize(item.name).replace(/[-_]+/g, " ");
@@ -110,22 +111,17 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) {
     return NextResponse.json({ message: "Pilih file untuk diunggah." }, { status: 400 });
   }
-  if (file.size === 0 || file.size > maximumUploadBytes) {
-    return NextResponse.json({ message: "Ukuran file maksimal 10 MB." }, { status: 400 });
+  const problem = checkUpload(file);
+  const fileType = matchFileType(file.name, file.type);
+  if (problem || !fileType) {
+    return NextResponse.json({ message: problem ?? "Format tidak didukung." }, { status: 400 });
   }
-
-  const extension = allowedTypes.get(file.type);
-  if (!extension) {
-    return NextResponse.json(
-      { message: "Format yang didukung: JPG, PNG, WebP, GIF, atau PDF." },
-      { status: 400 },
-    );
-  }
+  const extension = fileType.extension;
 
   const fileName = storageFileName(file.name, extension);
   const storage = admin.supabase.storage.from(mediaBucket);
   const { error } = await storage.upload(fileName, await file.arrayBuffer(), {
-    contentType: file.type,
+    contentType: fileType.mime,
     upsert: false,
   });
 
@@ -139,7 +135,7 @@ export async function POST(request: Request) {
   await writeActivityLog(
     admin.supabase,
     "Mengunggah media",
-    `File ${fileName} (${file.type}, ${(file.size / 1024).toFixed(0)} KB).`,
+    `File ${fileName} (${fileType.label}, ${(file.size / 1024).toFixed(0)} KB).`,
     admin.email,
   );
 
@@ -148,4 +144,119 @@ export async function POST(request: Request) {
     url: storage.getPublicUrl(fileName).data.publicUrl,
     size: file.size,
   });
+}
+
+/** Nama file yang ada di bucket (tanpa folder). */
+const storedName = /^[a-z0-9][a-z0-9._-]{0,200}$/i;
+
+/**
+ * PATCH /api/admin/media  body: { name: "lama.jpg", newName: "nama baru" }
+ * Mengganti nama file. URL ikut berubah, jadi semua konten yang memakai URL lama
+ * otomatis diperbarui ke URL baru.
+ */
+export async function PATCH(request: Request) {
+  const admin = await getAdminSession();
+  if (!admin) {
+    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+  }
+
+  let body: { name?: unknown; newName?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ message: "Format data tidak valid." }, { status: 400 });
+  }
+  const name = typeof body.name === "string" ? body.name : "";
+  if (!storedName.test(name)) {
+    return NextResponse.json({ message: "File tidak ditemukan." }, { status: 404 });
+  }
+  const extension = name.match(/\.[^.]+$/)?.[0]?.toLowerCase() ?? "";
+  const slug = normalize(typeof body.newName === "string" ? body.newName : "")
+    .replace(/\.[a-z0-9]{2,4}$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/, "");
+  if (!slug) {
+    return NextResponse.json({ message: "Nama baru wajib diisi (huruf atau angka)." }, { status: 400 });
+  }
+  const newName = `${slug}${extension}`;
+  if (newName === name) {
+    return NextResponse.json({ message: "Nama file tidak berubah." }, { status: 400 });
+  }
+
+  const storage = admin.supabase.storage.from(mediaBucket);
+  const { error } = await storage.move(name, newName);
+  if (error) {
+    const exists = /exist|duplicate/i.test(error.message);
+    return NextResponse.json(
+      { message: exists ? `Sudah ada file bernama ${newName}. Pakai nama lain.` : `Gagal mengganti nama: ${error.message}` },
+      { status: exists ? 409 : 500 },
+    );
+  }
+
+  const oldUrl = storage.getPublicUrl(name).data.publicUrl;
+  const url = storage.getPublicUrl(newName).data.publicUrl;
+  let updated = 0;
+  try {
+    updated = (await updateMediaReferences(admin.supabase, oldUrl, url)).length;
+  } catch (referenceError) {
+    return NextResponse.json(
+      {
+        message: `Nama diganti menjadi ${newName}, tetapi sebagian konten masih memakai URL lama: ${
+          referenceError instanceof Error ? referenceError.message : "galat tidak dikenal"
+        }`,
+      },
+      { status: 500 },
+    );
+  }
+
+  await writeActivityLog(
+    admin.supabase,
+    "Mengganti nama media",
+    `${name} → ${newName}${updated ? ` (${updated} konten diperbarui)` : ""}.`,
+    admin.email,
+  );
+  return NextResponse.json({ name: newName, url, updated });
+}
+
+/**
+ * DELETE /api/admin/media?name=file.jpg[&force=1]
+ * Tanpa force, file yang masih dipakai konten tidak dihapus (409 + daftar pemakaian).
+ */
+export async function DELETE(request: Request) {
+  const admin = await getAdminSession();
+  if (!admin) {
+    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+  }
+  const params = new URL(request.url).searchParams;
+  const name = params.get("name") ?? "";
+  if (!storedName.test(name)) {
+    return NextResponse.json({ message: "File tidak ditemukan." }, { status: 404 });
+  }
+
+  const storage = admin.supabase.storage.from(mediaBucket);
+  if (params.get("force") !== "1") {
+    try {
+      const usages = await updateMediaReferences(admin.supabase, storage.getPublicUrl(name).data.publicUrl, null);
+      if (usages.length) {
+        return NextResponse.json(
+          { message: "File masih dipakai konten.", usages: usages.map((usage) => usage.label) },
+          { status: 409 },
+        );
+      }
+    } catch (checkError) {
+      return NextResponse.json(
+        { message: checkError instanceof Error ? checkError.message : "Gagal memeriksa pemakaian file." },
+        { status: 500 },
+      );
+    }
+  }
+
+  const { error } = await storage.remove([name]);
+  if (error) {
+    return NextResponse.json({ message: `Gagal menghapus: ${error.message}` }, { status: 500 });
+  }
+  await writeActivityLog(admin.supabase, "Menghapus media", `File ${name}.`, admin.email);
+  return NextResponse.json({ message: "File dihapus." });
 }
