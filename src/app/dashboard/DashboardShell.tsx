@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart3,
   BookOpenText,
+  ChartColumn,
   CalendarDays,
   ChevronRight,
   CircleHelp,
@@ -33,6 +34,7 @@ import {
   Phone,
   Route,
   Target,
+  UserCog,
   UserRound,
   UsersRound,
   Waves,
@@ -104,6 +106,12 @@ const chapters: Chapter[] = [
   },
 ];
 
+/** Menu khusus owner. */
+const ownerLinks: NavLeaf[] = [
+  { label: "Statistik", href: "/dashboard/owner", icon: ChartColumn, keywords: "kunjungan dilihat pengunjung analitik update siapa owner" },
+  { label: "Kelola Pengguna", href: "/dashboard/users", icon: UserCog, keywords: "akun user admin owner peran kata sandi tambah hapus" },
+];
+
 const extraLinks: NavLeaf[] = [
   { label: "Kotak Masuk", href: "/dashboard/inbox", icon: Inbox, keywords: "pesan kontak email kolaborasi form" },
   { label: "Pustaka Media", href: "/dashboard/media", icon: Images, keywords: "gambar foto file pdf unggah upload" },
@@ -148,7 +156,7 @@ function pageTrail(pathname: string, tab: string | null): string[] {
     const leaf = chapterLeaves(chapter).find((item) => isLeafActive(item.href, pathname, tab));
     if (leaf) return chapter.items ? [chapter.label, leaf.label] : [chapter.label];
   }
-  const extra = extraLinks.find((item) => isLeafActive(item.href, pathname, tab));
+  const extra = [...ownerLinks, ...extraLinks].find((item) => isLeafActive(item.href, pathname, tab));
   return [extra?.label ?? "Dashboard"];
 }
 
@@ -246,12 +254,14 @@ export function DashboardShell({
   const visibleChapters = filterChapters(menuQuery);
   const queryNorm = normalize(menuQuery);
   const showDashboard = !searching || "dashboard ringkasan beranda admin".includes(queryNorm);
-  const visibleExtras = searching
-    ? extraLinks.filter((item) => normalize(`${item.label} ${item.keywords ?? ""}`).includes(queryNorm))
-    : extraLinks;
+  const matchesMenu = (item: NavLeaf) => normalize(`${item.label} ${item.keywords ?? ""}`).includes(queryNorm);
+  const visibleExtras = searching ? extraLinks.filter(matchesMenu) : extraLinks;
+  const isOwner = account.role === "owner";
+  const visibleOwnerLinks = !isOwner ? [] : searching ? ownerLinks.filter(matchesMenu) : ownerLinks;
   const results = [
     ...(showDashboard && searching ? ["/dashboard"] : []),
     ...visibleChapters.flatMap((chapter) => chapterLeaves(chapter).map((leaf) => leaf.href)),
+    ...visibleOwnerLinks.map((item) => item.href),
     ...visibleExtras.map((item) => item.href),
   ];
 
@@ -534,6 +544,25 @@ export function DashboardShell({
                 );
               })}
             </ul>
+          </div>
+          )}
+
+          {visibleOwnerLinks.length > 0 && (
+          <div>
+            {!sidebarCollapsed && <p className={sectionTitle}>OWNER</p>}
+            <div className={`${sidebarCollapsed ? "mt-0" : "mt-2"} space-y-1`}>
+              {visibleOwnerLinks.map(({ label, href, icon: Icon }) => (
+                <NavLink
+                  key={href}
+                  href={href}
+                  label={label}
+                  icon={<Icon size={18} strokeWidth={1.8} aria-hidden="true" />}
+                  active={isLeafActive(href, pathname, tab)}
+                  collapsed={sidebarCollapsed}
+                  onNavigate={closeAfterNavigate}
+                />
+              ))}
+            </div>
           </div>
           )}
 

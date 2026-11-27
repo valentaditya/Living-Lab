@@ -48,5 +48,5 @@ public/videos/river.mp4
 /public/uploads/
 
 # Lokal saja, jangan di-push
-.claude/
-supabase/
+/.claude/
+/supabase/

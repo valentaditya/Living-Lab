@@ -77,3 +77,27 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Akun Owner (statistik & kelola pengguna)
+
+Owner = admin + menu **Statistik** (berapa kali halaman publik dilihat, siapa
+mengubah apa) dan **Kelola Pengguna** (tambah akun, ubah peran, atur ulang kata
+sandi, hapus akun).
+
+1. SQL Editor: jalankan `supabase/migrations/20261130000000_owner_role_page_views.sql`.
+2. Authentication → Users → Add user → isi email & kata sandi owner, centang
+   **Auto Confirm User**.
+3. SQL Editor (ganti email-nya):
+
+   ```sql
+   insert into public.admin_users (user_id, role)
+   select id, 'owner' from auth.users where email = 'owner@contoh.ac.id'
+   on conflict (user_id) do update set role = 'owner';
+   ```
+
+4. Untuk Kelola Pengguna: tambahkan `SUPABASE_SECRET_KEY` (Project Settings →
+   API Keys → Secret keys) ke `.env.local` dan ke pengaturan hosting, lalu
+   restart server. Kunci ini rahasia: jangan diberi awalan `NEXT_PUBLIC_`.
+
+Hitungan kunjungan hanya menyimpan alamat halaman dan tanggal, tanpa IP atau
+cookie pengunjung. Penghitungan dimulai sejak migrasi dijalankan.

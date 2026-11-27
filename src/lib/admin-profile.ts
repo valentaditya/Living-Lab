@@ -21,6 +21,7 @@ export interface AdminAccountSummary {
   email: string;
   position: string;
   avatarUrl: string | null;
+  role: "owner" | "admin";
 }
 
 interface ProfileRow {
@@ -93,11 +94,12 @@ export async function getAccountSummary(admin: AdminSession): Promise<AdminAccou
     return {
       name: row?.full_name || fallbackName,
       email,
-      position: row?.position || "Pengelola situs",
+      position: row?.position || (admin.role === "owner" ? "Owner" : "Pengelola situs"),
       avatarUrl: avatarUrlFor(admin, row?.avatar_path ?? null),
+      role: admin.role,
     };
   } catch {
-    return { name: fallbackName, email, position: "Pengelola situs", avatarUrl: null };
+    return { name: fallbackName, email, position: "Pengelola situs", avatarUrl: null, role: admin.role };
   }
 }
 
