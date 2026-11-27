@@ -558,6 +558,15 @@ export function CollectionEditor({ collectionKey }: { collectionKey: string }) {
               >
                 <div className="flex min-w-0 items-start gap-3">
                   <span className="mt-0.5 w-6 shrink-0 text-right text-xs tabular-nums text-[#9aa49c]">{index + 1}</span>
+                  {def.thumbField && (
+                    <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e5ebe4] bg-[#F7F9F7] text-[10px] text-[#9aa49c]">
+                      {LINK.test(asText(item[def.thumbField])) ? (
+                        <img src={asText(item[def.thumbField])} alt="" className="h-full w-full object-contain p-1" />
+                      ) : (
+                        "Tanpa gambar"
+                      )}
+                    </span>
+                  )}
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#293b2e]">
                       {asText(item[def.titleField]) || "(tanpa judul)"}

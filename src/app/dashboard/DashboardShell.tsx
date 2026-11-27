@@ -64,6 +64,7 @@ const chapters: Chapter[] = [
     items: [
       { label: "Konten Pembuka", href: "/dashboard/homepage", icon: PanelTop, keywords: "judul hero video pembuka" },
       { label: "Statistik", href: "/dashboard/content/stats", icon: BarChart3, keywords: "angka capaian" },
+      { label: "Mitra Kami", href: "/dashboard/content/partners", icon: Handshake, keywords: "mitra partner logo lembaga carousel tambah mitra" },
     ],
   },
   {
@@ -97,7 +98,7 @@ const chapters: Chapter[] = [
   {
     label: "Kolaborasi", icon: Network,
     items: [
-      { label: "Mitra & Komunitas", href: "/dashboard/content/partners", icon: Handshake, keywords: "partner logo lembaga komunitas" },
+      { label: "Mitra & Komunitas", href: "/dashboard/content/partners", icon: Handshake, keywords: "mitra partner logo lembaga komunitas tambah mitra" },
       { label: "Kontak & Sekretariat", href: "/dashboard/content/contact", icon: Phone, keywords: "email telepon alamat footer sekretariat" },
     ],
   },

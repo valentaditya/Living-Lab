@@ -6,6 +6,7 @@ import {
   CircleHelp,
   ClipboardList,
   FileText,
+  Handshake,
   Images,
   Settings2,
   type LucideIcon,
@@ -36,6 +37,12 @@ const shortcutItems: {
     description: "Tambahkan kegiatan atau event ke situs.",
     href: "/dashboard/news?tab=agenda",
     icon: CalendarDays,
+  },
+  {
+    title: "Tambah Mitra",
+    description: "Tambahkan lembaga mitra beserta logonya, atau komunitas.",
+    href: "/dashboard/content/partners",
+    icon: Handshake,
   },
   {
     title: "Unggah Media",

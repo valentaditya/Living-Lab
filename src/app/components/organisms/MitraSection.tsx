@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { itemText, type ContentItem } from '@/lib/content-schema';
 import { SectionHeaderBar } from '../molecules/SectionHeader2';
+import { PartnerLogo } from '../molecules/PartnerLogo';
 
 // Carousel logo mitra (jenis "Lembaga") di beranda. Data sama dengan halaman Kolaborasi,
 // dikelola dari dashboard bagian "Mitra & Komunitas".
@@ -76,8 +77,6 @@ export const MitraSection = ({ items }: { items: ContentItem[] }) => {
               onTransitionEnd={handleTransitionEnd}
             >
               {loop.map((item, i) => {
-                const name = itemText(item, 'name');
-                const logo = itemText(item, 'logo');
                 const isClone = i < count || i >= count * 2;
                 return (
                   <div
@@ -86,17 +85,7 @@ export const MitraSection = ({ items }: { items: ContentItem[] }) => {
                     className="w-full shrink-0 px-2 sm:w-1/2 sm:px-3 lg:w-1/3"
                   >
                     <div className="flex h-36 items-center justify-center rounded-3xl bg-[#F7F8F9] px-6 transition-colors duration-300 hover:bg-[#EEF1F3] md:h-44">
-                    {logo ? (
-                      <img
-                        src={logo}
-                        alt={isClone ? '' : name}
-                        title={name}
-                        loading="lazy"
-                        className="max-h-full max-w-[220px] object-contain"
-                      />
-                    ) : (
-                      <span className="text-center text-base font-semibold tracking-wide text-slate-600">{name}</span>
-                    )}
+                    <PartnerLogo item={item} size="lg" decorative={isClone} />
                     </div>
                   </div>
                 );

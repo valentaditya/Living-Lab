@@ -41,6 +41,8 @@ export interface FieldDef {
   warnIfEmpty?: string;
   /** Untuk file: isian lain yang diisi otomatis dari file yang dipilih. */
   autoFill?: { size?: string; pages?: string; format?: string };
+  /** Teks berupa tautan (https://… atau /halaman). "contoh.go.id" otomatis diberi https://. */
+  link?: boolean;
   /** Untuk file: jenis file yang boleh diunggah (lihat FILE_KINDS di media-types). Default: pdf. */
   accept?: ("pdf" | "image" | "data")[];
 }
@@ -62,6 +64,8 @@ export interface CollectionDef {
   note?: string;
   /** Item pertama tampil sebagai sorotan di website (daftar punya tombol "Jadikan sorotan"). */
   featureFirst?: boolean;
+  /** Field gambar yang tampil sebagai thumbnail di daftar dashboard. */
+  thumbField?: string;
   maxItems?: number;
 }
 
@@ -98,6 +102,7 @@ export const COLLECTIONS: CollectionDef[] = [
     description: "Akademisi dan tokoh komunitas yang tampil di halaman Tim Kami.",
     titleField: "name",
     subtitleFields: ["role", "group"],
+    thumbField: "image",
     publicPath: "/tentang/tim",
     fields: [
       { key: "name", label: "Nama lengkap", type: "text", required: true, max: 120, wide: true },
@@ -258,14 +263,17 @@ export const COLLECTIONS: CollectionDef[] = [
     key: "partners",
     label: "Mitra & Komunitas",
     singular: "mitra",
-    description: "Lembaga mitra dan jejaring komunitas di halaman Kolaborasi.",
+    description: "Lembaga mitra (carousel \"Mitra Kami\" di beranda & kotak logo di halaman Kolaborasi) dan jejaring komunitas.",
     titleField: "name",
-    subtitleFields: ["kind"],
+    subtitleFields: ["kind", "website"],
     publicPath: "/kolaborasi",
+    thumbField: "logo",
+    note: "Urutan daftar = urutan tampil di carousel beranda dan halaman Kolaborasi.",
     fields: [
-      { key: "name", label: "Nama", type: "text", required: true, max: 120, wide: true },
-      { key: "kind", label: "Jenis", type: "select", required: true, options: ["Lembaga", "Komunitas"], help: "Lembaga tampil sebagai kotak logo; komunitas sebagai daftar nama." },
-      { key: "logo", label: "Logo (opsional)", type: "image", wide: true, help: "Tanpa logo, nama lembaga yang ditampilkan." },
+      { key: "kind", label: "Jenis", type: "select", required: true, options: ["Lembaga", "Komunitas"], help: "Lembaga: tampil sebagai logo di beranda & Kolaborasi. Komunitas: tampil sebagai daftar nama di Kolaborasi." },
+      { key: "name", label: "Nama", type: "text", required: true, max: 120, wide: true, placeholder: "Dinas Lingkungan Hidup DIY", help: "Nama lengkap atau singkatan yang dikenal. Tampil saat logo belum ada dan sebagai keterangan logo." },
+      { key: "logo", label: "Logo", type: "image", wide: true, help: "Disarankan PNG berlatar transparan/putih, lebar ±400 px. Tanpa logo, nama lembaga yang ditampilkan." },
+      { key: "website", label: "Situs web (opsional)", type: "text", link: true, max: 300, wide: true, placeholder: "https://dlh.jogjaprov.go.id", help: "Bila diisi, logo/nama di website bisa diklik menuju situs mitra." },
     ],
   },
   {
@@ -367,7 +375,9 @@ function cleanField(field: FieldDef, raw: unknown): { error: string } | { value:
     if (field.maxNumber !== undefined && number > field.maxNumber) return { error: `${label} maksimal ${field.maxNumber}.` };
     return { value: number };
   }
-  const text = typeof raw === "string" ? raw.trim() : raw === null || raw === undefined ? "" : String(raw);
+  let text = typeof raw === "string" ? raw.trim() : raw === null || raw === undefined ? "" : String(raw);
+  if (field.link && text && !LINK.test(text) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) text = `https://${text}`;
+  if (field.link && text && !LINK.test(text)) return { error: `${field.label}: tautan harus diawali https://` };
   if (!text) return field.required ? { error: `${label} wajib diisi.` } : { value: "" };
   const max = field.max ?? defaultMax[field.type] ?? 200;
   if (text.length > max) return { error: `${label} maksimal ${max} karakter.` };

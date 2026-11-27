@@ -13,6 +13,7 @@ import { RoadmapPhase, toRoadmapPhase } from "@/app/components/organisms/Roadmap
 import { MissionCard, toMission } from "@/app/components/organisms/VisiMisi/StrategiMisi";
 import { TargetCard } from "@/app/components/organisms/VisiMisi/TargetCapaian";
 import { HeroVisi } from "@/app/components/organisms/VisiMisi/HeroVisi";
+import { PartnerLogo } from "@/app/components/molecules/PartnerLogo";
 import { JejaringMitra } from "@/app/components/organisms/Kolaborasi/JejaringMitra";
 import { FormKontak } from "@/app/components/organisms/Kolaborasi/FormKontak";
 import { StatCard } from "@/app/components/molecules/StatCard";
@@ -147,11 +148,22 @@ function CollectionPreviewBody({ def, item }: { def: CollectionDef; item: Conten
       );
     case "partners": {
       const logo = itemText(item, "logo");
+      const shown = { ...item, logo: logo ? safeImage(logo) : "" };
       return (
         <>
-          <PreviewLabel>Bagian Jejaring Mitra</PreviewLabel>
+          {itemText(item, "kind") === "Lembaga" && (
+            <div>
+              <PreviewLabel>Kartu di carousel &ldquo;Mitra Kami&rdquo; (beranda)</PreviewLabel>
+              <PreviewFrame width={420} className="bg-white p-4">
+                <div className="flex h-44 items-center justify-center rounded-3xl bg-[#F7F8F9] px-6">
+                  <PartnerLogo item={shown} size="lg" />
+                </div>
+              </PreviewFrame>
+            </div>
+          )}
+          <PreviewLabel>Bagian Jejaring Mitra (halaman Kolaborasi)</PreviewLabel>
           <PreviewFrame width={1200}>
-            <JejaringMitra items={[{ ...item, logo: logo ? safeImage(logo) : "" }]} />
+            <JejaringMitra items={[shown]} />
           </PreviewFrame>
         </>
       );
