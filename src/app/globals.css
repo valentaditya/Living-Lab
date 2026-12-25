@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  /* Hijau utama tombol (berdampingan dengan biru #245399 dan kuning #EDA60E) */
+  --color-brand: #1b7a43;
+  --color-brand-dark: #155f34;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Header publik menempel di atas (h-16), jadi lompatan ke #anchor tidak tertutup header. */
+html {
+  scroll-padding-top: 4rem;
+}
+
+/* Latar belakang grid halus hanya pada permukaan halaman/section terang, tidak menembus ke card. */
+.public-grid-surface > div.bg-white,
+.public-grid-surface > div[class*="bg-[#f8faf9]"],
+.public-grid-surface > div[class*="bg-[#f6f8f6]"],
+.public-grid-surface section.bg-white,
+.public-grid-surface section[class*="bg-[#f8faf9]"],
+.public-grid-surface section[class*="bg-[#f6f8f6]"] {
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.028) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-attachment: fixed;
+}
